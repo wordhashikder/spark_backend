@@ -102,7 +102,7 @@ PRIVACY = _policy(
             "- Your postcode and property information relevant to an installation.\n"
             "- Details of the quote or service you request.\n"
             "- Technical data such as browser type, device and IP address.\n"
-            "- If you accept analytics cookies, usage data about how you use the "
+            "- If you accept analytics or advertising cookies, usage data about how you use the "
             "website. See our [Cookie Policy](/cookie-policy/).",
         ),
         _s(
@@ -195,8 +195,8 @@ COOKIES = _policy(
     "Cookie Policy",
     "/cookie-policy/",
     "Cookie Policy",
-    "Which cookies the PickASparky website uses: strictly necessary cookies, analytics cookies "
-    "only if you accept them, no advertising cookies, and how to change your choice at any time.",
+    "Which cookies the PickASparky website uses: strictly necessary cookies, analytics and "
+    "advertising cookies only if you accept them, and how to change your choice at any time.",
     "Cookie Policy",
     "Nov 2026",
     [
@@ -205,7 +205,8 @@ COOKIES = _policy(
             "This Cookie Policy explains what cookies are, which ones the PickASparky website "
             "uses and how you can control them. We keep cookies to a minimum: the site sets the "
             "cookies it needs in order to work and, only if you accept them, analytics cookies "
-            "that help us improve the site.",
+            "that help us improve the site and advertising cookies that help us measure our "
+            "adverts.",
         ),
         _s(
             "What Are Cookies",
@@ -237,17 +238,35 @@ COOKIES = _policy(
             "visited and how people find us, so that we can improve the service. It sets the "
             "\\_ga and \\_ga\\_\\* cookies, which last up to two years.\n\n"
             "These cookies are set only after you choose **Accept All Cookies** on our cookie "
-            "banner. If you do not accept, no analytics cookies are set and no data is sent to "
-            "Google Analytics. We do not send the contents of your quote request to Google "
-            "Analytics, and we do not measure signed-in or one-time-link pages.\n\n"
+            "banner, or switch on analytics in **Customize Preferences**. If you do not accept, "
+            "no analytics cookies are set (see Google Tag Manager below for what is still "
+            "sent). We do not send the contents of your quote request to Google Analytics, "
+            "and we do not measure signed-in or one-time-link pages.\n\n"
             "You can change your mind at any time by choosing **Cookie settings** in the footer "
             "of any page. If you withdraw consent, we stop measuring your visits and remove the "
             "analytics cookies.",
         ),
         _s(
-            "Advertising",
-            "We do not use advertising cookies, and we do not use cookies to track you across "
-            "other websites.",
+            "Advertising Cookies",
+            "With your permission, we use Google Ads to measure whether our adverts lead to "
+            "quote requests. It may set cookies beginning \\_gcl\\_, which last up to 90 days.\n\n"
+            "These cookies are set only after you accept advertising cookies on our cookie "
+            "banner. You can change your mind at any time by choosing **Cookie settings** in "
+            "the footer of any page, and we then remove them. If we use advertising cookies "
+            "for anything else in future, we will update this policy first.",
+        ),
+        _s(
+            "Google Tag Manager and Consent Mode",
+            "We use Google Tag Manager on our public pages to run our measurement and "
+            "advertising tags, and Google Consent Mode to respect your choice. Until you "
+            "choose, and if you reject non-essential cookies, Google's tags run in a "
+            "restricted mode: they set no cookies and send only limited technical "
+            "information, such as which page was visited and that consent has not been given, "
+            "which Google uses for overall measurement and to estimate conversions. When you "
+            "accept, analytics and advertising are switched on as you chose.\n\n"
+            "We do not run these tags on signed-in or one-time-link pages. The information we "
+            "pass to Google Tag Manager never includes your name, email address, phone "
+            "number, postcode or the contents of your quote request.",
         ),
         _s(
             "Third-Party Cookies",
