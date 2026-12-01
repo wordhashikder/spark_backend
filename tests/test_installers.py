@@ -3,7 +3,7 @@
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import InstallerStatus
+from app.core.enums import InstallerStatus, Role, StaffRole
 from tests.helpers import (
     LEEDS,
     PNG_BYTES,
@@ -12,6 +12,7 @@ from tests.helpers import (
     Plan,
     auth_headers,
     create_installer,
+    create_user,
 )
 
 
@@ -352,6 +353,9 @@ async def test_media_uploads_respect_type_and_plan_limits(
     assert "installers" in fakes.revalidator.tags
     assert fakes.storage.deleted[-1].startswith("gallery/")
 
+    # Free shows four gallery photos as shipped; a plan set to none is blocked from uploading.
+    owner = auth_headers(await create_user(db, role=Role.ADMIN, staff_role=StaffRole.OWNER))
+    await client.patch("/api/v1/admin/plans/free", headers=owner, json={"max_gallery_photos": 0})
     free = await create_installer(db, "Free Media", plan=Plan.FREE)
     blocked = await client.post(
         "/api/v1/installers/me/photos", headers=auth_headers(free.user), files=image

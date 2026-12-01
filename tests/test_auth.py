@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
-from app.core.enums import Role
+from app.core.enums import Role, Service
 from app.models import Installer, RefreshToken, User
 from tests.helpers import PASSWORD, Fakes, auth_headers, create_installer, create_user
 
@@ -80,7 +80,11 @@ async def test_register_verify_login_and_me(
     }
 
     installer = await db.scalar(select(Installer))
+    # Whatever plan was asked for, a new account starts on the free plan (checkout changes it).
+    assert installer.plan == "free"
     assert installer.requested_plan == "pro"
+    # Every service starts ticked, as the Dashboard shows it, so the public profile lists them all.
+    assert installer.services == [service.value for service in Service]
     assert installer.base_postcode == "M1 1AA"
     assert installer.town == "Manchester"
     assert (installer.latitude, installer.longitude) == (53.4808, -2.2426)

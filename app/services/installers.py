@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, func, nulls_last, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.core.enums import InstallerStatus
+from app.core.enums import InstallerStatus, Service
 from app.core.exceptions import FieldValidationError, ForbiddenError, NotFoundError
 from app.core.plans import capabilities_for, sort_rank_expression
 from app.models import Installer, InstallerAccreditation, InstallerPhoto, User
@@ -106,6 +106,8 @@ async def create(
         longitude=place.longitude,
         town=place.district or location.name,
         location=location,
+        # Every service starts ticked, as the Dashboard shows it; untick the ones not offered.
+        services=[service.value for service in Service],
     )
     session.add(installer)
     return installer

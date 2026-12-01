@@ -167,7 +167,7 @@ async def test_editing_a_plan_applies_immediately(
     client: httpx.AsyncClient, fakes: Fakes, db: AsyncSession
 ):
     owner = await _owner(db)
-    assert capabilities_for("pro").max_gallery_photos == 12
+    assert capabilities_for("pro").max_gallery_photos == 24
 
     response = await client.patch(
         f"{PLANS}/pro",
@@ -542,7 +542,7 @@ async def test_the_installers_own_profile_reports_what_their_plan_allows(
     me = (await client.get("/api/v1/installers/me", headers=headers)).json()
     assert (me["plan_name"], me["max_gallery_photos"], me["public_service_limit"]) == (
         "Pro",
-        12,
+        24,
         None,
     )
     await client.patch(f"{PLANS}/pro", headers=owner, json={"max_gallery_photos": 3})
