@@ -165,6 +165,16 @@ async def get_current_user(
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
+def get_bearer_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> str | None:
+    """The raw bearer token when one is sent, for links that carry their own signed token."""
+    return credentials.credentials if credentials is not None else None
+
+
+BearerTokenDep = Annotated[str | None, Depends(get_bearer_token)]
+
+
 def require_role(role: Role) -> Callable[[User], Awaitable[User]]:
     """Dependency factory: the current user must hold `role`."""
 
@@ -233,5 +243,6 @@ async def get_current_customer(
     if credentials is None:
         raise NotAuthenticatedError("Please request a new link to sign in.", code="invalid_token")
     return await customers.authenticate(session, credentials.credentials)
+
 
 CurrentCustomerDep = Annotated[Customer, Depends(get_current_customer)]

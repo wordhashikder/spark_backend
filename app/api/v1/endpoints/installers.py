@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
+    BearerTokenDep,
     CacheRefreshDep,
     ClientIpDep,
     CurrentUserDep,
@@ -42,6 +43,8 @@ from app.schemas.conversation import (
 from app.schemas.enquiry import Enquiry, EnquiryCreate
 from app.schemas.installer import (
     InstallerCard,
+    InstallerPreview,
+    InstallerPreviewLink,
     InstallerProfile,
     InstallerPublic,
     InstallerUpdate,
@@ -422,6 +425,30 @@ async def get_installer(slug: str, session: SessionDep) -> InstallerPublic:
     verified_avg, verified_count = await reviews.verified_summary(session, installer.id)
     return InstallerPublic.build(
         installer, verified_rating_avg=verified_avg, verified_count=verified_count
+    )
+
+
+@router.post("/{slug}/preview-link")
+async def create_preview_link(
+    slug: str, session: SessionDep, user: CurrentUserDep
+) -> InstallerPreviewLink:
+    """A short-lived link token to see a profile that is waiting for approval.
+
+    For that business's own account and for the team. The website opens the profile page with it.
+    """
+    token, expires_in = await installers.create_preview_link(session, slug, user)
+    return InstallerPreviewLink(token=token, expires_in=expires_in)
+
+
+@router.get("/{slug}/preview")
+async def get_installer_preview(
+    slug: str, session: SessionDep, preview_token: BearerTokenDep
+) -> InstallerPreview:
+    """The profile page's data: public for an approved business, token-only before approval."""
+    installer, preview = await installers.get_for_preview(session, slug, preview_token)
+    verified_avg, verified_count = await reviews.verified_summary(session, installer.id)
+    return InstallerPreview.build_preview(
+        installer, verified_rating_avg=verified_avg, verified_count=verified_count, preview=preview
     )
 
 

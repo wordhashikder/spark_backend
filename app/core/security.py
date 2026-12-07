@@ -23,6 +23,8 @@ REVIEW_INVITE_TOKEN_TYPE = "review_invite"  # noqa: S105 - a claim value, not a 
 REVIEW_INVITE_LIFETIME = timedelta(days=60)
 PAGE_PREVIEW_TOKEN_TYPE = "page_preview"  # noqa: S105 - a claim value, not a credential
 PAGE_PREVIEW_LIFETIME = timedelta(minutes=30)
+INSTALLER_PREVIEW_TOKEN_TYPE = "installer_preview"  # noqa: S105 - a claim value, not a credential
+INSTALLER_PREVIEW_LIFETIME = timedelta(minutes=30)
 LISTING_CLAIM_TOKEN_TYPE = "listing_claim"  # noqa: S105 - a claim value, not a credential
 LISTING_CLAIM_LIFETIME = timedelta(hours=72)
 CONVERSATION_TOKEN_TYPE = "conversation"  # noqa: S105 - a claim value, not a credential
@@ -141,6 +143,22 @@ def decode_page_preview_token(token: str) -> uuid.UUID:
     payload = _decode(token, PAGE_PREVIEW_TOKEN_TYPE)
     try:
         return uuid.UUID(payload["page"])
+    except (KeyError, ValueError) as exc:
+        raise TokenError from exc
+
+
+def create_installer_preview_token(installer_id: uuid.UUID) -> tuple[str, int]:
+    """A short-lived token that lets one unapproved profile be seen. `(token, seconds)`."""
+    token = _encode(
+        {"ins": str(installer_id), "type": INSTALLER_PREVIEW_TOKEN_TYPE}, INSTALLER_PREVIEW_LIFETIME
+    )
+    return token, int(INSTALLER_PREVIEW_LIFETIME.total_seconds())
+
+
+def decode_installer_preview_token(token: str) -> uuid.UUID:
+    payload = _decode(token, INSTALLER_PREVIEW_TOKEN_TYPE)
+    try:
+        return uuid.UUID(payload["ins"])
     except (KeyError, ValueError) as exc:
         raise TokenError from exc
 

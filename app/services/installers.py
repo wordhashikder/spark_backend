@@ -11,7 +11,8 @@ from sqlalchemy import ColumnElement, func, nulls_last, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.core.enums import InstallerStatus, Service
+from app.core import security
+from app.core.enums import InstallerStatus, Role, Service
 from app.core.exceptions import FieldValidationError, ForbiddenError, NotFoundError
 from app.core.plans import capabilities_for, sort_rank_expression
 from app.models import Installer, InstallerAccreditation, InstallerPhoto, User
@@ -150,6 +151,53 @@ async def get_public(session: AsyncSession, slug: str) -> Installer:
     if installer is None:
         raise NotFoundError("Installer not found.")
     return installer
+
+
+async def _get_pending(session: AsyncSession, slug: str) -> Installer:
+    installer = await session.scalar(
+        select(Installer)
+        .where(Installer.slug == slug, Installer.status == InstallerStatus.PENDING)
+        .options(*_WITH_PROFILE)
+    )
+    if installer is None:
+        raise NotFoundError("Installer not found.")
+    return installer
+
+
+async def create_preview_link(session: AsyncSession, slug: str, user: User) -> tuple[str, int]:
+    """A short-lived token to see a profile that is waiting for approval: `(token, seconds)`.
+
+    Only the business's own account and the team may have one. Anybody else gets the same
+    "not found" a stranger gets for any unapproved profile, so nothing is revealed.
+    """
+    installer = await _get_pending(session, slug)
+    if user.role is not Role.ADMIN and installer.user_id != user.id:
+        raise NotFoundError("Installer not found.")
+    return security.create_installer_preview_token(installer.id)
+
+
+async def get_for_preview(
+    session: AsyncSession, slug: str, token: str | None
+) -> tuple[Installer, bool]:
+    """The profile to show, and whether it is a preview of one not yet approved.
+
+    An approved profile is public, so it needs no token. A profile waiting for approval needs
+    the token made for that very profile; without it the profile does not exist as far as the
+    caller can tell.
+    """
+    try:
+        return await get_public(session, slug), False
+    except NotFoundError:
+        if token is None:
+            raise
+    try:
+        installer_id = security.decode_installer_preview_token(token)
+    except security.TokenError:
+        raise NotFoundError("Installer not found.") from None
+    installer = await _get_pending(session, slug)
+    if installer.id != installer_id:
+        raise NotFoundError("Installer not found.")
+    return installer, True
 
 
 async def list_similar(session: AsyncSession, slug: str, limit: int) -> list[Installer]:

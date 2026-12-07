@@ -178,6 +178,35 @@ class InstallerPublic(InstallerDetail):
         )
 
 
+class InstallerPreview(InstallerPublic):
+    """What the profile page shows: `preview` is true while the business is not yet approved.
+
+    Only the business's owner and the team can reach a profile in that state (through a
+    short-lived preview link), so the page can show it under a "waiting for approval" notice.
+    """
+
+    preview: bool = False
+
+    @classmethod
+    def build_preview(
+        cls,
+        installer: Installer,
+        *,
+        verified_rating_avg: float | None,
+        verified_count: int,
+        preview: bool,
+    ) -> Self:
+        public = InstallerPublic.build(
+            installer, verified_rating_avg=verified_rating_avg, verified_count=verified_count
+        )
+        return cls(**public.model_dump(), preview=preview)
+
+
+class InstallerPreviewLink(BaseModel):
+    token: str
+    expires_in: int
+
+
 class InstallerProfile(InstallerDetail):
     """The installer's own, ungated view of their profile and account state."""
 
