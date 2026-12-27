@@ -85,9 +85,19 @@ class OfferNotOpenError(ConflictError):
 # ---- Installer -------------------------------------------------------------------------
 
 
-def _require_leads(installer: Installer) -> None:
-    if installer.user_id is None or not capabilities_for(installer.plan).receives_leads:
+def _require_leads(installer: Installer, *, free_access: bool = False) -> None:
+    """Refuse an installer whose plan has no lead access, unless the team sent this
+    particular request free of charge (`QuoteMatch.free_access`)."""
+    if installer.user_id is None:
         raise LeadsNotIncludedError
+    if not (free_access or capabilities_for(installer.plan).receives_leads):
+        raise LeadsNotIncludedError
+
+
+def _has_free_access(conversation: Conversation) -> bool:
+    """Whether the team sent this conversation's request free of charge."""
+    lead = conversation.quote_match
+    return lead is not None and lead.free_access
 
 
 async def _responders(session: AsyncSession, quote_request_id: uuid.UUID) -> int:
@@ -146,7 +156,16 @@ async def start(
     session: AsyncSession, installer: Installer, data: ConversationStart, slots: int
 ) -> Conversation:
     """Open (or return the existing) conversation for one of the installer's jobs."""
-    _require_leads(installer)
+    free_access = False
+    if data.lead_id is not None:
+        free_access = bool(
+            await session.scalar(
+                select(QuoteMatch.free_access).where(
+                    QuoteMatch.id == data.lead_id, QuoteMatch.installer_id == installer.id
+                )
+            )
+        )
+    _require_leads(installer, free_access=free_access)
     if data.lead_id is not None:
         await require_open_place(session, installer, data.lead_id, slots)
     existing = await session.scalar(
@@ -234,8 +253,8 @@ async def installer_message(
     body: str,
     slots: int,
 ) -> tuple[MessageOut, list[Email]]:
-    _require_leads(installer)
     conversation = await _owned(session, installer, conversation_id, lock=True)
+    _require_leads(installer, free_access=_has_free_access(conversation))
     await _take_place(session, conversation, slots)
     message = _add_message(conversation, MessageSender.INSTALLER, body, author=user)
     conversation.installer_read_at = message.created_at
@@ -255,8 +274,8 @@ async def send_offer(
     data: OfferCreate,
     slots: int,
 ) -> tuple[OfferOut, list[Email]]:
-    _require_leads(installer)
     conversation = await _owned(session, installer, conversation_id, lock=True)
+    _require_leads(installer, free_access=_has_free_access(conversation))
     await _take_place(session, conversation, slots)
     offer = Offer(
         id=uuid.uuid7(),

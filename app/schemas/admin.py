@@ -327,7 +327,10 @@ class AdminQuote(BaseModel):
     stage: str = "open"
     installers_matched: int = 0
     quotes_sent: int = 0
-    # The most installers a request goes to (Settings), for "3 of 5".
+    # Installers who have answered (a message or a quote): each holds one of the request's
+    # places, so the list can say "2 of 5" however many installers were told about it.
+    installers_responded: int = 0
+    # How many installers may respond to one request (Settings), the "5" in "2 of 5".
     max_installers: int = 5
 
 
@@ -351,6 +354,11 @@ class AdminQuoteMatch(BaseModel):
     installer_name: str
     status: LeadStatus
     created_at: datetime
+    # "area", "customer" or "team"; null on leads from before it was recorded.
+    source: str | None = None
+    # The team sent it free of charge to a Free plan or an unclaimed listing.
+    free_access: bool = False
+    claimed: bool = True
 
     @classmethod
     def from_match(cls, match: QuoteMatch) -> Self:
@@ -361,6 +369,9 @@ class AdminQuoteMatch(BaseModel):
             installer_name=match.installer.business_name,
             status=match.status,
             created_at=match.created_at,
+            source=match.source,
+            free_access=match.free_access,
+            claimed=match.installer.is_claimed,
         )
 
 
@@ -392,6 +403,7 @@ class RecentLead(BaseModel):
     created_at: datetime
     installers_matched: int
     quotes_sent: int
+    installers_responded: int = 0
     max_installers: int
     stage: str
 
@@ -465,6 +477,15 @@ class QuoteCandidate(BaseModel):
     distance_miles: float | None
     covers_address: bool
     already_matched: bool
+    # False for a listing nobody has claimed yet: it gets a link to claim it, then opens the
+    # enquiry free of charge.
+    claimed: bool = True
+    # The request is (or, if sent now, will be) free of charge for this installer: it was sent
+    # by hand to a plan without leads (Free) or to an unclaimed listing. False for one that
+    # already got it by area on a plan without leads: that lead stays locked (see `locked`).
+    free_access: bool = False
+    # Already sent, but locked for them because their plan does not include leads.
+    locked: bool = False
 
 
 class QuoteAssign(BaseModel):

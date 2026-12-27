@@ -188,10 +188,12 @@ async def _lead_out(
     `access` tells the dashboard what to offer: "open" (view and respond), "upgrade_required"
     (Free plan) or "full" (the request already has `slots` responding installers).
     """
-    full_access = capabilities_for(installer.plan).receives_leads
+    plan_access = capabilities_for(installer.plan).receives_leads
     progress = await leads.progress(session, installer, found)
     out: list[Lead] = []
     for match in found:
+        # A request the team sent free of charge opens even on a Free plan.
+        full_access = plan_access or match.free_access
         stats = progress.get(match.id)
         if stats is not None:
             stats = stats.model_copy(update={"slots_total": slots})

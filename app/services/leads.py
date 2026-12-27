@@ -63,11 +63,19 @@ async def update_status(
     """Move a lead to `status`. The first move to `won` invites the customer to review.
 
     Only installers with full lead access may do this: a Free installer has been told about
-    the enquiry but must upgrade before working it. Nor can one that is already full (its
-    `slots` places taken by other installers) be worked by a latecomer.
+    the enquiry but must upgrade before working it, unless the team sent it free of charge.
+    Nor can one that is already full (its `slots` places taken by other installers) be worked
+    by a latecomer.
     """
     if not capabilities_for(installer.plan).receives_leads:
-        raise LeadsNotIncludedError
+        # A Free plan may still work a request the team sent it free of charge.
+        free = await session.scalar(
+            select(QuoteMatch.free_access).where(
+                QuoteMatch.id == lead_id, QuoteMatch.installer_id == installer.id
+            )
+        )
+        if not free:
+            raise LeadsNotIncludedError
     await require_open_place(session, installer, lead_id, slots)
     lead = await session.scalar(
         select(QuoteMatch)

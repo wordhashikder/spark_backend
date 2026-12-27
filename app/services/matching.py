@@ -4,7 +4,7 @@ Matching quote requests to installers by coverage, plan and distance.
 
 import uuid
 
-from sqlalchemy import func, nulls_last, select
+from sqlalchemy import func, nulls_last, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -25,6 +25,23 @@ def notifiable() -> tuple:
     return (
         Installer.status == InstallerStatus.APPROVED,
         Installer.user_id.is_not(None),
+    )
+
+
+def assignable() -> tuple:
+    """SQL filters selecting the listings the team may send a request to by hand.
+
+    Every installer matching automatically (`notifiable()`), plus approved listings nobody
+    has claimed yet that have an email address on file: the team forwards them a genuine
+    enquiry to show what the platform offers. They can open it free of charge once they
+    claim the listing and accept the terms.
+    """
+    return (
+        Installer.status == InstallerStatus.APPROVED,
+        or_(
+            Installer.user_id.is_not(None),
+            func.length(func.trim(func.coalesce(Installer.contact_email, ""))) > 0,
+        ),
     )
 
 

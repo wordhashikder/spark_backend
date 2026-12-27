@@ -10,17 +10,19 @@ from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core import security
 from app.core.config import Settings
 from app.core.enums import (
     InstallerSource,
     InstallerStatus,
+    LeadSource,
     QuoteStatus,
     ReviewStatus,
     Role,
     SubscriptionStatus,
 )
 from app.core.exceptions import ConflictError, FieldValidationError, NotFoundError
-from app.core.plans import registry, sort_rank_expression
+from app.core.plans import capabilities_for, registry, sort_rank_expression
 from app.models import (
     ContactMessage,
     Customer,
@@ -391,8 +393,9 @@ async def list_quotes(
     waiting: bool = False,
     archived: bool = False,
     search: str | None = None,
-) -> tuple[list[tuple[QuoteRequest, int, int, str]], int]:
-    """Quote requests, newest first, each with (installers matched, quotes sent, stage).
+) -> tuple[list[tuple[QuoteRequest, int, int, int, str]], int]:
+    """Quote requests, newest first, each with (installers matched, quotes sent, installers
+    who responded, stage).
 
     The list shows the active requests; `archived` shows the archived ones instead.
     """
@@ -420,6 +423,7 @@ async def list_quotes(
             QuoteRequest,
             lead_stats.installers_matched(),
             lead_stats.quotes_sent(),
+            lead_stats.installers_responded(),
             lead_stats.stage(),
         )
         .where(*filters)
@@ -427,9 +431,10 @@ async def list_quotes(
         .offset(offset)
         .limit(limit)
     )
-    return [(quote, matched or 0, sent or 0, stage) for quote, matched, sent, stage in rows], (
-        total or 0
-    )
+    return [
+        (quote, matched or 0, sent or 0, responded or 0, stage)
+        for quote, matched, sent, responded, stage in rows
+    ], (total or 0)
 
 
 def _archived_filter(archived: bool) -> ColumnElement[bool]:
@@ -513,47 +518,93 @@ async def quote_matches(session: AsyncSession, quote_id: uuid.UUID) -> list[Quot
     )
 
 
-async def quote_candidates(session: AsyncSession, quote_id: uuid.UUID) -> list[QuoteCandidate]:
-    """Installers the team can send a request to: approved installers, nearest first.
+async def quote_candidates(
+    session: AsyncSession, quote_id: uuid.UUID, search: str | None = None
+) -> list[QuoteCandidate]:
+    """Installers the team can send a request to: nearest first.
 
-    Those whose coverage includes the address come first; the rest are listed by distance
-    so the team can widen the search for an area nobody covers.
+    First the approved installers with an account (the ones automatic matching uses); those
+    whose coverage includes the address come first and the rest are listed by distance, so
+    the team can widen the search for an area nobody covers. Then the approved listings
+    nobody has claimed yet, with an email on file: the team can forward them a genuine
+    enquiry, which they open free of charge once they claim the listing. `search` narrows
+    both groups by business name, town, postcode or email.
     """
     quote = await _get_quote(session, quote_id)
-    already = set(
-        await session.scalars(
-            select(QuoteMatch.installer_id).where(QuoteMatch.quote_request_id == quote.id)
-        )
+    # Installers who already have it, and whether it opens free of charge for them.
+    already: dict[uuid.UUID, bool] = dict(
+        (
+            await session.execute(
+                select(QuoteMatch.installer_id, QuoteMatch.free_access).where(
+                    QuoteMatch.quote_request_id == quote.id
+                )
+            )
+        ).all()
     )
-    if quote.latitude is None or quote.longitude is None:
-        found = await session.scalars(
-            select(Installer)
-            .where(*matching.notifiable())
-            .order_by(Installer.business_name)
-            .limit(_CANDIDATES)
+    filters: list[ColumnElement[bool]] = []
+    if search and search.strip():
+        pattern = f"%{_escape_like(search.strip())}%"
+        filters.append(
+            or_(
+                Installer.business_name.ilike(pattern, escape="\\"),
+                Installer.town.ilike(pattern, escape="\\"),
+                Installer.base_postcode.ilike(pattern, escape="\\"),
+                Installer.contact_email.ilike(pattern, escape="\\"),
+            )
         )
-        return [_candidate(installer, None, False, installer.id in already) for installer in found]
-    distance = installer_distance_to(quote.latitude, quote.longitude)
-    covers = installer_covers_point(quote.latitude, quote.longitude)
-    rows = await session.execute(
-        select(Installer, distance, covers)
-        .where(*matching.notifiable())
-        .order_by(covers.desc(), distance, Installer.id)
-        .limit(_CANDIDATES)
+    groups = (
+        (list(matching.notifiable()), True),
+        ([*matching.assignable(), Installer.user_id.is_(None)], False),
     )
-    return [
-        _candidate(installer, float(miles), bool(inside), installer.id in already)
-        for installer, miles, inside in rows
-    ]
+    out: list[QuoteCandidate] = []
+    for conditions, claimed in groups:
+        if quote.latitude is not None and quote.longitude is not None:
+            distance = installer_distance_to(quote.latitude, quote.longitude)
+            covers = installer_covers_point(quote.latitude, quote.longitude)
+            rows = await session.execute(
+                select(Installer, distance, covers)
+                .where(*conditions, *filters)
+                .order_by(covers.desc(), distance, Installer.id)
+                .limit(_CANDIDATES)
+            )
+            out += [
+                _candidate(
+                    installer, float(miles), bool(inside), already.get(installer.id), claimed
+                )
+                for installer, miles, inside in rows
+            ]
+        else:
+            found = await session.scalars(
+                select(Installer)
+                .where(*conditions, *filters)
+                .order_by(Installer.business_name)
+                .limit(_CANDIDATES)
+            )
+            out += [
+                _candidate(installer, None, False, already.get(installer.id), claimed)
+                for installer in found
+            ]
+    return out
 
 
 _CANDIDATES = 25
 
 
 def _candidate(
-    installer: Installer, miles: float | None, covers: bool, matched: bool
+    installer: Installer,
+    miles: float | None,
+    covers: bool,
+    has_it: bool | None,
+    claimed: bool,
 ) -> QuoteCandidate:
+    """`has_it` is None when the request has not been sent to this installer, otherwise
+    whether that lead opens free of charge for them."""
+    includes_leads = capabilities_for(installer.plan).receives_leads
     return QuoteCandidate(
+        claimed=claimed,
+        # Sent already: say what really happened to it. Not sent yet: what sending would do.
+        free_access=(not includes_leads) if has_it is None else has_it,
+        locked=has_it is False and not includes_leads,
         id=installer.id,
         slug=installer.slug,
         business_name=installer.business_name,
@@ -564,7 +615,7 @@ def _candidate(
         review_count=installer.review_count,
         distance_miles=None if miles is None else round(miles, 1),
         covers_address=covers,
-        already_matched=matched,
+        already_matched=has_it is not None,
     )
 
 
@@ -576,7 +627,14 @@ async def assign_quote(
     max_quotes: int,
 ) -> tuple[list[QuoteMatch], list[Email]]:
     """Send a request to installers the team picked (held or unmatched requests, or to add
-    more). Each installer gets the usual new-lead email; the homeowner is told who.
+    more). Each installer gets a new-lead email; the homeowner is told who.
+
+    The team may pick any approved installer with an account, and any approved listing that
+    nobody has claimed yet but that has an email on file. Where the plan does not include
+    leads (a Free plan, or an unclaimed listing) the request is sent free of charge: that
+    lead opens and can be answered without upgrading (`free_access`), and an unclaimed
+    listing gets a link to claim its profile and accept the terms first. Automatic matching
+    is not involved and never reaches these installers.
 
     Any number can be told: `max_quotes` only goes into the email, because the limit is on
     how many installers may respond, not on how many are notified."""
@@ -594,16 +652,26 @@ async def assign_quote(
     found = list(
         await session.scalars(
             select(Installer)
-            .where(Installer.id.in_(wanted), *matching.notifiable())
+            .where(Installer.id.in_(wanted), *matching.assignable())
             .options(joinedload(Installer.user))
         )
     )
     if len(found) != len(wanted):
         raise FieldValidationError(
-            {"installer_ids": "Choose approved installers who have an account."}
+            {
+                "installer_ids": "Choose approved installers who have an account, or approved "
+                "listings with an email address on file."
+            }
         )
     added = [
-        QuoteMatch(id=uuid.uuid7(), quote_request=quote, installer=installer) for installer in found
+        QuoteMatch(
+            id=uuid.uuid7(),
+            quote_request=quote,
+            installer=installer,
+            source=LeadSource.TEAM.value,
+            free_access=not capabilities_for(installer.plan).receives_leads,
+        )
+        for installer in found
     ]
     session.add_all(added)
     quote.status = QuoteStatus.MATCHED
@@ -612,16 +680,39 @@ async def assign_quote(
     if customer is not None:
         link = customers.link_url(await customers.issue_link(session, customer))
     await session.commit()
-    lead_ids = {lead.installer.id: lead.id for lead in added}
-    outbox: list[Email] = [
-        emails.new_lead(quote, installer, installer.user.email, lead_ids[installer.id], max_quotes)
-        for installer in found
-        if installer.user is not None
-    ]
+    outbox: list[Email] = []
+    for lead in added:
+        installer = lead.installer
+        if lead.free_access:
+            outbox.append(_free_access_email(quote, installer, lead.id, max_quotes))
+        elif installer.user is not None:
+            outbox.append(
+                emails.new_lead(quote, installer, installer.user.email, lead.id, max_quotes)
+            )
     outbox.append(
         emails.quote_shared(quote, [installer.business_name for installer in found], link=link)
     )
     return await quote_matches(session, quote.id), outbox
+
+
+def _free_access_email(
+    quote: QuoteRequest, installer: Installer, lead_id: uuid.UUID, max_quotes: int
+) -> Email:
+    """The email for an enquiry the team sent free of charge: an installer with an account
+    opens it in the Dashboard, an unclaimed listing gets a link to claim its profile first."""
+    if installer.user is not None:
+        return emails.new_lead_free_access(
+            quote, installer, installer.user.email, lead_id, max_quotes
+        )
+    contact = installer.contact_email or ""
+    return emails.new_lead_free_access(
+        quote,
+        installer,
+        contact,
+        lead_id,
+        max_quotes,
+        claim_token=security.create_listing_claim_token(installer.id, contact),
+    )
 
 
 async def get_quote(session: AsyncSession, quote_id: uuid.UUID) -> QuoteRequest:

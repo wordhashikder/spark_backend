@@ -121,6 +121,14 @@ class QuoteMatch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # When the installer first answered (a message or a quote). Only the first few installers
     # to respond may quote one request, so this is what holds their place.
     responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How the installer got the request: "area" (matched on coverage), "customer" (the
+    # homeowner asked for it by name) or "team" (added by hand in the Dashboard). Null on
+    # leads created before this was recorded.
+    source: Mapped[str | None] = mapped_column(String(16))
+    # Set when the team forwarded the request to an installer whose plan does not include
+    # leads (a Free plan, or a listing not yet claimed): they may open and answer this one
+    # request free of charge. It never changes the plan itself.
+    free_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     quote_request: Mapped[QuoteRequest] = relationship(lazy="raise")
     installer: Mapped[Installer] = relationship(lazy="raise")

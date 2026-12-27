@@ -1,0 +1,29 @@
+Hello{% if claim %} {{ name }}{% endif %},
+
+A new customer enquiry matches your service area, and the PickASparky team has sent it to {% if claim %}{{ business_name }}{% else %}you{% endif %} free of charge.
+
+{{ first_name }} is looking for a qualified electrician to {{ job }}. Here are the details:
+
+Customer: {{ first_name }}
+Location: {{ location }}
+Service: {{ service }}
+Preferred installation timeframe: {{ timeframe }}
+
+{% if claim -%}
+Your business already has a free listing on PickASparky. To see {{ first_name }}'s full request and reply, claim your listing: choose a password and accept our Terms & Conditions and Privacy Policy. It takes about a minute, and this enquiry is free to open and answer.
+
+Claim your listing to view the enquiry: {{ link }}
+
+The link is valid for 72 hours. If it has expired, open your listing and choose "Claim this listing": {{ profile_url }}
+{%- else -%}
+You can open the full request and reply without upgrading your membership.
+
+View Enquiry & Respond: {{ link }}
+{%- endif %}
+
+We accept a maximum of {{ max_quotes }} installer quotes per enquiry, so early responses are encouraged.
+{% if claim %}
+If this email was not meant for you, you can ignore it or reply to have the listing removed.
+{% endif %}
+Best regards,
+The PickASparky Team

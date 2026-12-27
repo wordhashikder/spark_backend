@@ -376,6 +376,48 @@ def new_lead(
     )
 
 
+def new_lead_free_access(
+    quote: QuoteRequest,
+    installer: Installer,
+    to: str,
+    lead_id: uuid.UUID,
+    max_quotes: int,
+    *,
+    claim_token: str | None = None,
+) -> Email:
+    """An enquiry the team sent by hand, free of charge, to a Free plan or an unclaimed listing.
+
+    Like `new_lead` it is thin: first name, town, service and timeframe, with no phone,
+    email or answers. A business with an account opens it in the Dashboard. An unclaimed
+    listing (`claim_token`) first claims its profile, which asks it to accept the terms,
+    and then finds the enquiry in its Dashboard.
+    """
+    service = quote.service
+    location = quote.district or outward_code(quote.postcode)
+    return Email(
+        to=to,
+        subject=f"New Customer Enquiry : {service.label} in {location}",
+        template="new_lead_free_access",
+        context={
+            "first_name": given_name(quote.first_name),
+            "location": location,
+            "service": service.label,
+            "job": _job_phrase(service),
+            "timeframe": quote.timing.label,
+            "max_quotes": max_quotes,
+            "business_name": installer.business_name,
+            "name": installer.contact_name or installer.business_name,
+            "claim": claim_token is not None,
+            "link": (
+                f"{get_settings().frontend_url}/installer/claim/?token={claim_token}"
+                if claim_token is not None
+                else _dashboard_url(f"/leads/{lead_id}")
+            ),
+            "profile_url": _profile_url(installer),
+        },
+    )
+
+
 def quote_unmatched(
     quote: QuoteRequest, *, held: bool = False, postcode_unknown: bool = False
 ) -> Email:

@@ -533,11 +533,12 @@ async def list_quotes(
                 update={
                     "installers_matched": matched,
                     "quotes_sent": sent,
+                    "installers_responded": responded,
                     "stage": stage,
                     "max_installers": platform_settings.lead_matching.max_installers,
                 }
             )
-            for quote, matched, sent, stage in found
+            for quote, matched, sent, responded, stage in found
         ],
         total=total,
         page=page.page,
@@ -557,11 +558,12 @@ async def get_quote(
 ) -> AdminQuote:
     """One quote request with its progress (opened from search or a notification)."""
     quote = await admin.get_quote(session, quote_id)
-    matched, sent, stage = (await insights.quote_progress(session, [quote.id]))[quote.id]
+    matched, sent, responded, stage = (await insights.quote_progress(session, [quote.id]))[quote.id]
     return AdminQuote.model_validate(quote).model_copy(
         update={
             "installers_matched": matched,
             "quotes_sent": sent,
+            "installers_responded": responded,
             "stage": stage,
             "max_installers": platform_settings.lead_matching.max_installers,
         }
@@ -595,9 +597,13 @@ async def list_quote_matches(quote_id: uuid.UUID, session: SessionDep) -> list[A
 
 
 @router.get("/quotes/{quote_id}/candidates")
-async def list_quote_candidates(quote_id: uuid.UUID, session: SessionDep) -> list[QuoteCandidate]:
+async def list_quote_candidates(
+    quote_id: uuid.UUID,
+    session: SessionDep,
+    search: str | None = Query(default=None, max_length=80),
+) -> list[QuoteCandidate]:
     """Installers the request could go to, those covering the address first."""
-    return await admin.quote_candidates(session, quote_id)
+    return await admin.quote_candidates(session, quote_id, search)
 
 
 @router.post("/quotes/{quote_id}/assign")

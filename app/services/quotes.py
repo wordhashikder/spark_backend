@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.config import get_settings
-from app.core.enums import QuoteStatus
+from app.core.enums import LeadSource, QuoteStatus
 from app.models import Installer, QuoteMatch, QuoteRequest
 from app.models.base import utcnow
 from app.schemas.quote import QuoteCreate, QuoteCreated
@@ -84,7 +84,16 @@ async def match_stored_quote(
         nearby=rules.automatic,
     )
     leads = [
-        QuoteMatch(id=uuid.uuid7(), quote_request=quote, installer=installer)
+        QuoteMatch(
+            id=uuid.uuid7(),
+            quote_request=quote,
+            installer=installer,
+            source=(
+                LeadSource.CUSTOMER
+                if target is not None and installer.id == target.id
+                else LeadSource.AREA
+            ).value,
+        )
         for installer in matched
     ]
     session.add_all(leads)

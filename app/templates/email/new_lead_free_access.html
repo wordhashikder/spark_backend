@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import button %}
+{% block content %}
+<p style="margin:0 0 16px;">Hello{% if claim %} {{ name }}{% endif %},</p>
+<p style="margin:0 0 16px;">A new customer enquiry matches your service area, and the PickASparky team has sent it to {% if claim %}<strong>{{ business_name }}</strong>{% else %}you{% endif %} <strong>free of charge</strong>.</p>
+<p style="margin:0 0 16px;">{{ first_name }} is looking for a qualified electrician to {{ job }}. Here are the details:</p>
+<p style="margin:0 0 16px;">
+  <strong>Customer:</strong> {{ first_name }}<br>
+  <strong>Location:</strong> {{ location }}<br>
+  <strong>Service:</strong> {{ service }}<br>
+  <strong>Preferred installation timeframe:</strong> {{ timeframe }}
+</p>
+{% if claim %}
+<p style="margin:0 0 16px;">Your business already has a free listing on PickASparky. To see {{ first_name }}'s full request and reply, claim your listing: choose a password and accept our Terms &amp; Conditions and Privacy Policy. It takes about a minute, and this enquiry is free to open and answer.</p>
+{{ button(link, "Claim your listing to view the enquiry") }}
+<p style="margin:0 0 16px;">The link is valid for 72 hours. If it has expired, open your listing and choose &ldquo;Claim this listing&rdquo;: <a href="{{ profile_url }}" style="color:#0a9b53;">{{ profile_url }}</a></p>
+{% else %}
+<p style="margin:0 0 16px;">You can open the full request and reply without upgrading your membership.</p>
+{{ button(link, "View Enquiry & Respond") }}
+{% endif %}
+<p style="margin:0 0 16px;">We accept a maximum of {{ max_quotes }} installer quotes per enquiry, so early responses are encouraged.</p>
+{% if claim %}<p style="margin:0 0 16px;">If this email was not meant for you, you can ignore it or reply to have the listing removed.</p>{% endif %}
+<p style="margin:0;">Best regards,<br>The PickASparky Team</p>
+{% endblock %}

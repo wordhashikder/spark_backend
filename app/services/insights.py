@@ -157,6 +157,7 @@ async def overview(session: AsyncSession, *, days: int, max_installers: int) -> 
             QuoteRequest,
             lead_stats.installers_matched(),
             lead_stats.quotes_sent(),
+            lead_stats.installers_responded(),
             lead_stats.stage(),
         )
         .where(QuoteRequest.archived_at.is_(None))
@@ -201,10 +202,11 @@ async def overview(session: AsyncSession, *, days: int, max_installers: int) -> 
                 created_at=quote.created_at,
                 installers_matched=matched or 0,
                 quotes_sent=sent or 0,
+                installers_responded=responded or 0,
                 max_installers=max_installers,
                 stage=current_stage,
             )
-            for quote, matched, sent, current_stage in recent_rows
+            for quote, matched, sent, responded, current_stage in recent_rows
         ],
         held_leads=await _count(
             session,
@@ -361,7 +363,7 @@ async def search(session: AsyncSession, query: str, access: frozenset[str]) -> S
 
 
 async def quote_progress(session: AsyncSession, quote_ids: list) -> dict:
-    """`{quote_id: (installers matched, quotes sent, stage)}` for a page of requests."""
+    """`{quote_id: (installers matched, quotes sent, installers responded, stage)}`."""
     if not quote_ids:
         return {}
     rows = await session.execute(
@@ -369,7 +371,11 @@ async def quote_progress(session: AsyncSession, quote_ids: list) -> dict:
             QuoteRequest.id,
             lead_stats.installers_matched(),
             lead_stats.quotes_sent(),
+            lead_stats.installers_responded(),
             lead_stats.stage(),
         ).where(QuoteRequest.id.in_(quote_ids))
     )
-    return {quote_id: (matched or 0, sent or 0, stage) for quote_id, matched, sent, stage in rows}
+    return {
+        quote_id: (matched or 0, sent or 0, responded or 0, stage)
+        for quote_id, matched, sent, responded, stage in rows
+    }

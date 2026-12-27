@@ -94,6 +94,14 @@ class LeadStatus(StrEnum):
     LOST = "lost"
 
 
+class LeadSource(StrEnum):
+    """How an installer came to have a lead (stored as text on `quote_matches.source`)."""
+
+    AREA = "area"
+    CUSTOMER = "customer"
+    TEAM = "team"
+
+
 class ReviewStatus(StrEnum):
     PENDING = "pending"
     PUBLISHED = "published"

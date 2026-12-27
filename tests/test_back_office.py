@@ -350,7 +350,10 @@ async def test_team_can_notify_more_installers_than_the_quote_limit_including_fr
     )
     assert assigned.status_code == 200, assigned.text
     assert len(assigned.json()) == 3
-    leads = fakes.emails.of("new_lead")
+    # Paid installers get the usual email; the Free one gets the free-of-charge version.
+    leads = fakes.emails.of("new_lead") + fakes.emails.of("new_lead_free_access")
+    assert len(fakes.emails.of("new_lead")) == 2
+    assert len(fakes.emails.of("new_lead_free_access")) == 1
     assert len(leads) == 3
     assert {email.context["max_quotes"] for email in leads} == {1}
 

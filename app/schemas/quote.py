@@ -124,6 +124,9 @@ class Lead(BaseModel):
     # open: the installer can view and respond. upgrade_required: Free plan. full: the
     # request already has its maximum number of responding installers.
     access: LeadAccess = "open"
+    # The team sent this one free of charge (a Free plan, or a listing claimed since): it
+    # can be opened and answered without a paid plan.
+    complimentary: bool = False
 
     @classmethod
     def from_match(cls, match: QuoteMatch, *, full_access: bool) -> Self:
@@ -134,6 +137,7 @@ class Lead(BaseModel):
             status=match.status,
             created_at=match.created_at,
             access="open" if full_access else "upgrade_required",
+            complimentary=match.free_access,
             quote=LeadQuote(
                 reference=quote.reference,
                 postcode=quote.postcode if full_access else outward_code(quote.postcode),
